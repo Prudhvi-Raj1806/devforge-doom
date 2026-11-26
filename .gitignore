@@ -222,3 +222,21 @@ _vizdoom.ini
 
 # Local validator / scorer artifacts
 *.lmp
+
+# Local training data and outputs
+/.venv/
+/checkpoints/
+/candidates/
+/replays/
+/logs/
+/maps/gen*/
+/remote/wheels/
+/remote/*.pt
+/remote/aws_hosts.txt
+/training/gen/maps/
+/training/gen/shots/
+/results/*
+!/results/F_inference.md
+
+# The template's simulator wrapper lives here.
+!/env/
