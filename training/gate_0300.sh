@@ -5,7 +5,7 @@ while [ "$(date +%H%M)" -lt 0300 ] || [ "$(date +%H)" -gt 12 ]; do sleep 60; don
 S="-i $HOME/.ssh/doom_amd -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15"
 G=checkpoints/gate; mkdir -p $G
 cp checkpoints/r14_bc/latest.pt $G/r14_bc.pt; cp checkpoints/r11_polish/latest.pt $G/r11_now.pt
-for pair in "18.202.18.109 ev_key10_a" "54.170.39.75 ev_key10_b" "16.179.205.52 cur_t34_a" "16.179.121.88 cur_t34_b" "13.51.166.7 aux_a" "13.53.187.140 aux_b"; do
+for pair in "18.202.18.109 ev_key10_a" "54.170.39.75 ev_key10_b" "16.179.205.52 cur_t34_a" "16.179.121.88 cur_t34_b" "13.51.166.7 aux_a" "13.53.187.140 aux_b" "18.170.121.246 stk_a" "3.8.234.54 stk_b"; do
   set -- $pair; timeout 120 scp -q $S ubuntu@$1:~/doom/checkpoints/$2/latest.pt $G/$2.pt || echo "pull failed $2"; done
 n=0; for ip in $(awk '{print $3}' logs/aws_fleet_hosts.txt | head -3); do
   timeout 120 scp -q $S "ubuntu@$ip:~/out/aws_*_latest.pt" $G/ 2>/dev/null; done

@@ -8,9 +8,9 @@
 
 **Read the room.** Two circular 1-D convolutions encode 64 distance and hit-type rays. Circular padding makes ray 63 adjacent to ray 0, so an opening across the seam looks contiguous to the filter. A DeepSets encoder applies the same small network to each visible entity's distance, bearing, relative velocity and type. Masked max and mean pooling combine up to 32 slots into a fixed vector that is independent of their order.
 
-**Remember and act.** The ray and entity embeddings, scaled vitals and previous action feed a 256-unit GRU. Memory resets at the start of each episode and can carry cues about objects after they leave view. The actor scores 20 fixed button combinations. An edge-trigger mask requires a release between USE presses or NEXT WEAPON presses. The selected r9 policy samples at temperature 0.8. Every action holds its buttons for four engine tics.
+**Remember and act.** The ray and entity embeddings, scaled vitals and previous action feed a 256-unit GRU. Memory resets at the start of each episode and can carry cues about objects after they leave view. The actor scores 20 fixed button combinations. An edge-trigger mask requires a release between USE presses or NEXT WEAPON presses. The selected `r11_1m` policy samples at temperature 0.8. Every action holds its buttons for four engine tics.
 
-**Add vision without an initial policy change.** An optional CNN consumes half-resolution RGB and learns cues like exit signs and switches. We warm-start it by copying the sensor-only fusion weights and setting the new input columns to zero. The initial logits matched on 50 checked frames. An asymmetric critic reads the GRU state plus time remaining, coverage and engine-derived health and key flags. The exported actor omits the critic. The selected r9 checkpoint uses the sensor-only path.
+**Add vision without an initial policy change.** An optional CNN consumes half-resolution RGB and learns cues like exit signs and switches. We warm-start it by copying the sensor-only fusion weights and setting the new input columns to zero. The initial logits matched on 50 checked frames. An asymmetric critic reads the GRU state plus time remaining, coverage and engine-derived health and key flags. The exported actor omits the critic. The submission uses the sensor-only path.
 
 ## Training and exploration
 
@@ -28,19 +28,23 @@
 
 The held-out real suite contains eight Freedoom2 maps, four ViZDoom scenarios and `two_rooms`. Generated tests use separate map seeds. The density-0.35 suite covers five maps per tier over two play seeds, with a separate full-density suite available. Benchmarks use normal starts. We compare random, forward-biased random and v0, our earlier NumPy RNN. Promotion requires beating the incumbent on matched maps, WAD hashes, seeds and tick caps, with v0 as the submission floor. We inspect exits, keys, locks, coverage and deaths alongside the score and check the candidate with the validator.
 
-**Local proxy scorer, held-out maps, mean over three seeds.** Each pass covers all 13 maps in the real suite.
+**Current submission.** `r11_1m` is `r9_b` plus 1M PPO steps at learning rate 0.0001. It scores **≈470–490 per pass on held-out real maps**. Each pass covers all 13 maps. The table reports mean ± population SD across seeds.
 
-| Policy | Points / pass | Exits / pass | Sectors / pass |
-| --- | ---: | ---: | ---: |
-| Random | -16.8 | 0.0 | 57 |
-| v0 | 58.4 | 0.0 | 72 |
-| Selected r9 (T=0.8) | **451.0 ± 37** | **2.0** | **155** |
-| r9, GRU reset each decision (memory ablation) | 435.8 ± 102 | 1.67 | 156 |
+| Policy | Play seeds | Proxy points / pass | Exits / pass |
+| --- | --- | ---: | ---: |
+| Random | 0–2, local | −16.8 ± 11.9 | 0.0 |
+| v0 | 0–2, local | 58.4 ± 21.0 | 0.0 |
+| r4 | 0–1, local | 198.4 ± 47.6 | 0.5 |
+| r9_b | 0–2, local | 451.0 ± 37.4 | 2.0 |
+| r11_1m | 3000–3009, GHA | **492.5 ± 61.4** | **1.9** |
+| r11_1m | 4000–4009, GHA | **468.1 ± 78.9** | **1.8** |
 
-**Memory ablation.** On 5 fresh paired seeds (2000–2004, never used in development, run on GitHub Actions), wiping the GRU state every decision drops the real-suite score from 496 ± 54 to 406 ± 19: a paired difference of −90 points, 95% bootstrap CI [−145, −39]. On the generated suite (6 seeds) the full agent also leads, 722 ± 199 vs 608 ± 192, with more keys (5.3 vs 4.3). The learned memory measurably matters.
+**Polish.** On matched GitHub Actions seeds 3000–3009, `r9_b` scored 419.4 ± 61.6. The paired gain from polish was **+73 points** (95% bootstrap CI **[+14, +134]**).
 
-The ± figure is the population standard deviation across seeds. The selected r9 also scored about 641 points per seed on the lighter generated suite and passed the local validator. The earlier logit-averaging ensemble reached 445.0 on the real suite. Ensembles of the newer checkpoints fell below the selected single policy. The newer RGB single scored 464.6 with a standard deviation of 141. We kept r9 as the current local selection.
+**Memory ablation.** On five fresh paired GitHub Actions seeds (2000–2004), wiping `r9_b`'s GRU state every decision reduced the score from 496 ± 54 to 406 ± 19. The paired change was **−90 points** (95% bootstrap CI **[−145, −39]**). On the generated suite over six seeds, the intact policy averaged 5.3 keys per pass vs 4.3 with memory wiped.
+
+Figures accompanying this brief: [progression](figures/progression.png), [paired differences](figures/paired_differences.png), [experiment timeline](figures/experiment_timeline.png).
 
 ## Limitations and next steps
 
-Hidden scoring weights make the proxy an approximation, and three real-suite seeds leave substantial uncertainty. Two exits per pass still indicate limited progression across the suite. Generated benchmark episodes allow 525 decisions, half the teacher test budget, so those exit rates measure different conditions. The early RGB advantage at matched steps did not persist across later checkpoints. Next, reset the GRU every decision on the same seeds to isolate the value of recurrent state at inference. Compare RGB over more seeds, then use longer-horizon diagnostics to see where the policy loses the route from a key to its lock.
+The official weights and maps are hidden. These scores describe a local proxy. At roughly two exits per 13-map pass and zero keys or locks on the two real-suite batches, traversal is more reliable than finishing key-to-lock routes. Next, test training-only subgoal targets and harder generated curricula on fresh paired seeds. `r11_1m` passed the local validator and exited `two_rooms` (1.6 ms p50, 10.8 ms p99).

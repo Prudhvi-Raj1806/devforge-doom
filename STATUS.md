@@ -116,6 +116,18 @@ Gen d35 totals t1..t4: r2 33.9/-53.8/10.9/-55.7 · r3 -47.2/13.2/6.9/-45.8 (v0 s
 
 Gen bench d35 (5 maps/tier, 1 seed) TOTAL score t1/t2/t3/t4: v0 4.8/-29.6/27.0/50.7 · random -89.4/-70.2/-41.3/-79.8
 
+**00:10 SAFETY COPY PUSHED → branch `sanskar` on Prudhvi-Raj1806/devforge-doom (commit e78eeb4, on top of main). main NOT touched (another person owns main). Weights via LFS (132-B pointer; clean clone downloads 2 MB and loads); validate.py PASSED on a clean clone. Scorer reads main only → owner must merge sanskar → main before the deadline. Re-push winners with ~/Yugaantar/submit_staging/push_sanskar_branch.sh.**
+
+**00:35 Friend delivery: public Drive folder https://drive.google.com/drive/folders/1IQJQ9Vv4ctm04wwCiSoCKj1yrnUpGCRD (≤9.5 MB zip parts; *_latest + snapshots fr_* + fr_RANKING.md by 04:55). training/fetch_friend.sh scheduled 04:57 → checkpoints/remote/friend/ (gdown in ~/Yugaantar/aws-venv) → picked up by morning.sh 05:20. Mac cleanup: 127 Arc tabs closed, swap 11.8→8.6 GB.**
+
+**00:50 MORNING PIPELINE AUTOMATED: AWS fleet life extended to 06:45 IST (24/24 hosts confirmed). training/morning_at_0520.sh scheduled → morning.sh at 05:20: collect all (Kaggle, Codespaces, AWS harvest 05:05, friend Drive fetch 04:57, M4 + snapshots) → export → AWS screen (training/aws_screen.sh; test: 3 cands in 165 s, r11_1m ranked 1st) → top 10 + r11_1m → GHA 10 seeds 6000+ → then MANUAL: sh training/morning_round2.sh BEST SECOND THIRD (seeds 8000+). Docker validator PASSED (1 CPU, init 18.5 s, p99 13.6 ms, RAM 1.1 GB). Docker quit; image kept. Disk 10 GB free.**
+
+**01:05 ORGANIZER RULES CHECK: env/ + validate.py + docs + Dockerfile byte-identical to latest template 63b90c4 (contract 1.0.0-draft); submission/agent.py self-contained (pathlib/numpy/torch only); LFS weights OK; repo 4.5 MB; Docker sandbox PASSED (1 CPU, 1.1 GB RAM). Eval = 6 unseen maps over 4 tiers. NEW: export --pistol-mask (mask ATTACK one step after ATTACK while pistol selected; observation-field action mask; mask-off parity proven, 107/107 identical actions) → candidate r11_1m_pistol in morning screen + B_pistol in round 2; ships only if it wins on paired fresh seeds. E2B dropped (no resizable templates; default sandbox too small). AWS fleet now 34 instances (+11 by Codex O, ~$1.5/h), projected AWS total ≈$98 < $171.**
+
+**01:20 DEADLINE CONFIRMED: 08:00 IST (everything complete). Final timeline:
+04:57 friend fetch · 05:05 AWS harvest · 05:15 Kaggle done · 05:20 morning.sh (collect → AWS screen → top10 GHA seeds 6000+) · ~06:00 round 2 (top 3, seeds 8000+, temps, pistol, ensemble) · 06:30 DECISION (CI>0 both rounds, else r11_1m) · 06:35 export winner → submit_staging → validate.py + --docker · 06:50 refresh {{FINAL}} numbers in BRIEF/DECK/README/QA_PREP/THEORY/HANDOFF → rebuild PDFs · 07:15 FINAL PUSH to branch sanskar (never main) + clean-clone validate · 07:15–07:45 team merges sanskar → main (owner) · 07:50 verify main on GitHub (agent.py + LFS weights + validate on fresh clone) · 08:00 DONE.
+Rounds: R1 = automated accuracy on 6 hidden maps (top 10/track) · R2 + R3 = offline judging of theory/clarity/thought → docs/deck/DECK.pdf, docs/THEORY.md, docs/TEAM_PLAN.md, docs/QA_PREP.md.**
+
 ## DECISION MEMO (23:10 IST) — plan of record until 08:00
 | # | Option | Expected Δ real (paired) | Extra cost | Risk | Decision |
 |---|---|---|---|---|---|

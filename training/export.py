@@ -54,6 +54,9 @@ class DoomAgent:
                     score = score.double()
                 scaled = (score - score.max()) / TEMPERATURE
                 scaled = scaled.masked_fill(self.policies[0].action_mask[prev][0, 0], -torch.inf)
+            if PISTOL_MASK and ACTIONS[self.previous][6] and int(observation["vitals"][2]) == 2:
+                # Doom pistol: held fire = refire spread. Mask ATTACK for one step after an ATTACK (observation-field action mask).
+                scaled = scaled.masked_fill(torch.from_numpy(ACTIONS[:, 6].astype(bool)).to(scaled.device), -torch.inf)
             probabilities = scaled.softmax(dim=-1)
             self.previous = int(torch.multinomial(probabilities, 1, generator=self.rng).item())
             self.hidden = next_hidden
@@ -74,6 +77,7 @@ def main():
     parser.add_argument("destination", type=Path)
     parser.add_argument("--temperature", type=float, default=0.5, help="sampling temperature (default: 0.5)")
     parser.add_argument("--ensemble", default="", help="comma-separated additional PPO checkpoints")
+    parser.add_argument("--pistol-mask", action="store_true", help="mask ATTACK for one step after ATTACK while the pistol is selected")
     args = parser.parse_args()
     if not math.isfinite(args.temperature) or args.temperature <= 0:
         parser.error("--temperature must be positive and finite")
@@ -94,7 +98,7 @@ def main():
     for filename, state in zip(filenames, states):
         torch.save(state, weights / filename)
     source = Path(__file__).with_name("model.py").read_text().split("\ndef latency(", 1)[0]
-    config = f"\nTEMPERATURE = {args.temperature!r}\nPOLICY_FILES = {tuple(filenames)!r}\n"
+    config = f"\nTEMPERATURE = {args.temperature!r}\nPOLICY_FILES = {tuple(filenames)!r}\nPISTOL_MASK = {bool(args.pistol_mask)!r}\n"
     (args.destination / "agent.py").write_text(source.replace("import time", "from pathlib import Path") + config + AGENT)
     parameters = sum(v.numel() for state in states for v in state.values())
     print(f"Exported {args.destination} ({parameters:,} actor parameters)")

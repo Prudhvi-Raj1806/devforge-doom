@@ -32,7 +32,8 @@ ROLLOUT, CHUNK = 512, 32
 LEARNER_THREADS = 2
 GAMMA, LAMBDA = 0.995, 0.95
 REWARDS = dict(new_sector=1, new_cell=0.02, key=3, door=1, lock=3,
-               exit=15, kill=1, damage=-0.02, died=-5, time=-0.001)
+               exit=15, kill=1, damage=-0.02, died=-5, time=-0.001,
+               stuck=0.0, spin=0.0)  # stuck: move pressed but ~no velocity (wall-humping); spin: pure turn, no movement
 EP_STATS = ("return", "sectors", "kills", "deaths")
 
 
@@ -303,6 +304,10 @@ class Rollout:
             events = self.tracker.events_since_last()
             events["door"] -= events["lock"]
             events["time"] = 1
+            buttons = ACTIONS[action]
+            speed = abs(float(self.obs["vitals"][14])) + abs(float(self.obs["vitals"][15]))
+            events["stuck"] = int(bool(buttons[:4].any()) and speed < 1.0)
+            events["spin"] = int(bool(buttons[4:6].any()) and not buttons[:4].any() and not buttons[6])
             shaped = {name: REWARDS[name] * events[name] for name in REWARDS}
             if self.shaping and self.shaper is not None:
                 shaped["shape"] = self.shaper.reward(before, self.tracker.state)
