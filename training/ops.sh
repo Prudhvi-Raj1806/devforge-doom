@@ -3,7 +3,7 @@
 cd "$(dirname "$0")/.."
 echo "OPS BOARD $(date '+%H:%M')  | battery: $(pmset -g batt | sed -n 2p | awk '{print $3,$4}') | swap used: $(sysctl -n vm.swapusage | awk '{print $6}')"
 echo "-- M4 training"
-for r in r11r_polish r14_bc r15_polish; do pgrep -f "run $r" >/dev/null && s=OK || s=DOWN; echo "  $r $s $(grep ^step logs/$r.log | tail -1 | cut -c1-70)"; done
+for r in r11r_polish r15_polish r16_polish; do pgrep -f "run $r" >/dev/null && s=OK || s=DOWN; echo "  $r $s $(grep ^step logs/$r.log | tail -1 | cut -c1-70)"; done
 echo "-- Codespaces (last keepalive)"; grep -E "doom[12]-" logs/codespaces.log | tail -2 | cut -c1-100
 echo "   harvested: $(ls checkpoints/remote/cs/*.pt 2>/dev/null | wc -l | tr -d ' ') files, newest $(ls -t checkpoints/remote/cs/*.pt 2>/dev/null | head -1 | xargs -I{} stat -f %Sm -t %H:%M {})"
 echo "-- AWS fleet (training = log updated in last 10 min)"

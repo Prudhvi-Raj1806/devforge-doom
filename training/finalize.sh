@@ -46,7 +46,7 @@ git push team "$COMMIT:refs/heads/sanskar"
 echo "pushed $COMMIT"
 
 echo "== 5. clean-clone check from GitHub"
-T=$(mktemp -d); git clone -q --depth 1 -b sanskar "$REPO" "$T/c" && cd "$T/c" && git lfs pull -q
+T=$(mktemp -d); git clone -q --depth 1 -b sanskar "$REPO" "$T/c" && cd "$T/c" && git lfs pull
 [ "$(git rev-parse HEAD)" = "$COMMIT" ] || { echo "remote head mismatch"; exit 1; }
 "$PY" validate.py --device cpu 2>&1 | sed 's/\x1b\[[0-9;]*m//g' | grep -E "Episode|latency|PASSED|FAILED"
 cmp -s submission/weights/policy.pt "$DOOM/$CAND/weights/policy.pt" && echo "remote weights == $CAND ✓"

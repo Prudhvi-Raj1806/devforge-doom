@@ -39,7 +39,7 @@ def obs_to_tensor(obs, use_rgb=False):
 
 
 class Policy(nn.Module):
-    def __init__(self, use_rgb=False, critic=True):
+    def __init__(self, use_rgb=False, critic=True, aux=False):
         super().__init__()
         self.use_rgb = use_rgb
         self.register_buffer("action_mask", ACTION_MASK.clone(), persistent=False)
@@ -62,11 +62,13 @@ class Policy(nn.Module):
         nn.init.zeros_(self.actor.bias)
         if critic:
             self.value = nn.Sequential(nn.Linear(256 + PRIV_SIZE, 128), nn.ReLU(), nn.Linear(128, 1))
+        if critic and aux:
+            self.aux = nn.Sequential(nn.Linear(256, 128), nn.ReLU(), nn.Linear(128, 4))
 
     def initial_hidden(self, batch=1):
         return self.actor.weight.new_zeros(1, batch, 256)
 
-    def forward(self, obs, prev, hidden, reset=None, privileged=None):
+    def forward(self, obs, prev, hidden, reset=None, privileged=None, predict_aux=False):
         """Time-major [T, B, ...] inputs. reset marks episode starts within chunks."""
         mask = obs["mask"].flatten(0, 1).unsqueeze(-1)
         entities = self.entity(obs["entities"].flatten(0, 1)).masked_fill(~mask, 0)
@@ -93,11 +95,14 @@ class Policy(nn.Module):
         value = None
         if privileged is not None:
             value = self.value(torch.cat((output, privileged), dim=-1)).squeeze(-1)
+        if predict_aux:
+            return logits, value, hidden, self.aux(output)
         return logits, value, hidden
 
 
 TEMPERATURE = 0.8
 POLICY_FILES = ('policy.pt',)
+PISTOL_MASK = False
 
 class DoomAgent:
     def __init__(self, observation_space, action_space, device):
@@ -145,6 +150,9 @@ class DoomAgent:
                     score = score.double()
                 scaled = (score - score.max()) / TEMPERATURE
                 scaled = scaled.masked_fill(self.policies[0].action_mask[prev][0, 0], -torch.inf)
+            if PISTOL_MASK and ACTIONS[self.previous][6] and int(observation["vitals"][2]) == 2:
+                # Doom pistol: held fire = refire spread. Mask ATTACK for one step after an ATTACK (observation-field action mask).
+                scaled = scaled.masked_fill(torch.from_numpy(ACTIONS[:, 6].astype(bool)).to(scaled.device), -torch.inf)
             probabilities = scaled.softmax(dim=-1)
             self.previous = int(torch.multinomial(probabilities, 1, generator=self.rng).item())
             self.hidden = next_hidden

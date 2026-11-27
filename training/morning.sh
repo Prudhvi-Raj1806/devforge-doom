@@ -12,7 +12,7 @@ done
 for cs in doom1-697q7jjq9rjf4vrx doom2-g45jx9gjjxx72pw9j; do
   timeout 120 gh codespace cp -e -c $cs 'remote:~/out/*_latest.pt' checkpoints/remote/cs/ > /dev/null 2>&1 && echo "harvested $cs"; done
 for f in checkpoints/remote/cs/remote_polish_*_latest.pt checkpoints/remote/cs/remote_rgb_*_latest.pt; do [ -f "$f" ] && cp "$f" $P/cs_$(basename $f | cut -d_ -f2).pt; done
-for r in r11_polish r11r_polish r13_polish r14_bc r15_polish; do cp checkpoints/$r/latest.pt $P/${r}_latest.pt 2>/dev/null; done
+for r in r11_polish r11r_polish r13_polish r14_bc r15_polish r16_polish; do cp checkpoints/$r/latest.pt $P/${r}_latest.pt 2>/dev/null; done
 for ip in $(awk '{print $3}' remote/aws_hosts.txt 2>/dev/null); do
   timeout 120 scp -q -i ~/.ssh/doom_amd -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 "ubuntu@$ip:~/out/*_latest.pt" checkpoints/remote/aws/ 2>/dev/null; done
 for f in checkpoints/remote/friend/*.pt checkpoints/remote/aws_final/*_latest.pt checkpoints/remote/aws/*_latest.pt checkpoints/remote/e2b/*.pt; do [ -f "$f" ] && cp "$f" $P/$(basename $f .pt | cut -c1-24).pt; done
@@ -20,7 +20,7 @@ for f in checkpoints/remote/friend/*.pt checkpoints/remote/aws_final/*_latest.pt
 .venv/bin/python - <<'PY'
 import glob, os, shutil, re
 seen = set()
-for run in ["r11_polish", "r11r_polish", "r13_polish", "r15_polish"]:
+for run in ["r11_polish", "r11r_polish", "r13_polish", "r15_polish", "r16_polish"]:
     seen = set()
     for f in sorted(glob.glob(f"checkpoints/{run}/step_*.pt"), key=lambda p: int(re.findall(r"\d+", p)[-1])):
         b = int(re.findall(r"\d+", f)[-1]) // 250000
@@ -42,8 +42,17 @@ for f in "$P"/*.pt; do
 done
 [ -s "$screen_list" ] || { echo "No candidates exported" >&2; exit 1; }
 printf '%s\n' candidates/r11_1m candidates/r11_1m_pistol >> "$screen_list"
-sh training/aws_screen.sh "$screen_list" || exit 1
-LIST=r11_1m$(awk -F '\t' 'NR > 1 && $2 != "r11_1m" && ++n <= 10 {printf ",%s", $2}' results/aws_screen/RANKING.tsv)
+if [ -n "${DRY:-}" ]; then  # dress rehearsal: 2 candidates + baseline, test-bed host only, separate results
+  head -2 "$screen_list" > "$screen_list.dry"; printf '%s\n' candidates/r11_1m >> "$screen_list.dry"; mv "$screen_list.dry" "$screen_list"
+  grep "$(cat /tmp/aws_testbed_ip)" remote/aws_hosts.txt > /tmp/dry_hosts.txt; export HOSTS_FILE=/tmp/dry_hosts.txt SCREEN_OUT=results/aws_screen_dry
+fi
+if sh training/aws_screen.sh "$screen_list"; then
+LIST=r11_1m$(awk -F '\t' -v N="${TOPN:-10}" 'NR > 1 && $2 != "r11_1m" && ++n <= N {printf ",%s", $2}' "${SCREEN_OUT:-results/aws_screen}/RANKING.tsv")
+else
+  # FALLBACK: AWS screening failed -> send r11_1m + the latest checkpoint of each run (no snapshots), max 12, straight to GHA
+  echo "AWS SCREEN FAILED -> fallback list" >&2
+  LIST=r11_1m$(grep -v '_s[0-9]*k$' "$screen_list" | sed 's#candidates/##' | grep -v '^r11_1m' | head -${TOPN:-12} | awk '{printf ",%s", $0}')
+fi
 echo "GHA eval: $LIST"
-SEED_OFFSET=6000 SEEDS_PER_JOB=2 bash training/gha_eval.sh "$LIST"
+SEED_OFFSET=6100 SEEDS_PER_JOB=${GHA_SPJ:-2} bash training/gha_eval.sh "$LIST"
 
