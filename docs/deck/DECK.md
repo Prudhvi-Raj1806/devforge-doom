@@ -24,7 +24,7 @@ Sanskar. Explain that the hidden tiers range from combat and room exploration to
 
 ## Cheat in training, play fair at test
 
-<div class="columns"><div><h3>Training sees more</h3><p>Engine state measures coverage and progress.</p><p>A privileged critic estimates future reward.</p><p>Random starts expose later rooms.</p></div><div><h3>The actor plays from spawn</h3><p>Official rays, visible entities and vitals.</p><p>Its previous action and learned memory.</p><p>Trained logits choose among valid moves.</p></div></div>
+<div class="columns"><div><h3>Training sees more</h3><p>Engine state measures coverage and progress.</p><p>A privileged critic estimates future reward.</p><p>Random starts expose later rooms.</p></div><div><h3>The actor plays from spawn</h3><p>Official rays, entities, vitals and RGB.</p><p>Its previous action and learned memory.</p><p>Trained logits choose among valid moves.</p></div></div>
 
 ### Speaker notes
 
@@ -32,11 +32,11 @@ Prudhvi. “Cheat” is shorthand for explicitly allowed training instrumentatio
 
 ## The recurrent policy
 
-<div class="architecture"><div class="flow"><div><strong>Local observations</strong><p>64 rays<br>Visible entities<br>Vitals + previous action</p></div><span aria-hidden="true">→</span><div><strong>Encoders</strong><p>Circular convolution<br>DeepSets pooling<br>Feature fusion</p></div><span aria-hidden="true">→</span><div><strong>GRU</strong><p>256 units<br>State carries forward<br>Reset at spawn</p></div><span aria-hidden="true">→</span><div><strong>Actor</strong><p>20 button combos<br>Release mask<br>Sample a move</p></div></div><div class="critic"><b>Training branch</b><span>GRU output + privileged state → value estimate for PPO</span></div></div>
+<div class="architecture"><div class="flow"><div><strong>Local observations</strong><p>64 rays<br>Visible entities<br>60×80 RGB<br>Vitals + previous action</p></div><span aria-hidden="true">→</span><div><strong>Encoders</strong><p>Circular convolution<br>DeepSets pooling<br>Small RGB CNN<br>Feature fusion</p></div><span aria-hidden="true">→</span><div><strong>GRU</strong><p>256 units<br>State carries forward<br>Reset at spawn</p></div><span aria-hidden="true">→</span><div><strong>Actor</strong><p>20 button combos<br>Release mask<br>Sample a move</p></div></div><div class="critic"><b>Training branch</b><span>GRU output + privileged state → value estimate for PPO</span></div></div>
 
 ### Speaker notes
 
-Prahlad. Rays wrap around behind the player. Entities get a shared encoder and unordered max/mean pooling. Show where time enters: the GRU combines this step's features with its previous state. The actor receives key flags from vitals. A remembered lock is a motivating example, since we did not probe what individual units store. The architecture shown is the evaluated sensor-only lineage. Check the final export if the morning winner changes. [Handoff](../HANDOFF.md), [model](../../training/model.py)
+Prahlad. Rays wrap around behind the player. Entities get a shared encoder and unordered max/mean pooling. Show where time enters: the GRU combines this step's features with its previous state. The actor receives key flags from vitals. A remembered lock is a motivating example, since we did not probe what individual units store. The final f_cs_rgb adds a small CNN over 60×80 RGB. We zero-widened the fusion layer of non-RGB PPO (r4 → r7_rgb → r8_rgb, r8_a lineage), then continued for about 10 hours on doom2 with mixed maps, --use-rgb, learning rate 3e-4 and entropy 0.005→0.002. The checkpoint was harvested at 05:20 after roughly 8M more steps on the RGB branch and samples at temperature 0.8. Pixels expose exit switches and keycard colours. [Handoff](../HANDOFF.md), [model](../../training/model.py)
 
 ## Real and generated training maps
 
@@ -46,6 +46,7 @@ Prahlad. Rays wrap around behind the player. Entities get a shared encoder and u
 - **40% real** on fresh map draws
 - **0.35** generated monster density
 - Roll out → estimate advantage → update with PPO
+- Timeline through r11_1m. Overnight f_cs_rgb won the final screen.
 
 ![Experiment timeline through r11_1m](../figures/experiment_timeline.png)
 
@@ -69,25 +70,28 @@ Sanskar. Engine stepping and observation collection took most of the time. The w
 
 - A **pass** sums proxy points over 13 held-out real maps.
 - Match the map, WAD hash, play seed and tick cap. Bootstrap the differences between paired pass totals.
-- **Morning selection** · Screen on AWS → compare on fresh seeds → recheck finalists on another fresh panel.
+- **AWS screen** · f_cs_rgb ranked 1st of 228 (1924 weighted vs. 1491).
+- **Fresh paired rounds** · Weighted gains of +494.6 [+353, +635] and +376.8 [+220, +573], with paired 95% confidence intervals.
 
 ### Speaker notes
 
-Sanskar. Pairing holds the episode conditions fixed. A 95% bootstrap interval uses paired seed differences. Replay seeds measure fragility to a different playthrough of this suite. Separate generated WADs add a layout test. The latest scripts use 5000-series seeds for screening, 6000–6009 for the first paired GitHub Actions panel and 8000–8009 for confirmation. Promotion needs a positive lower bound on both paired panels for the same configuration. Present it as the selection plan until results land. [Latest status](../../STATUS.md), [morning scripts](../../training/morning.sh), [finalist recheck](../../training/morning_round2.sh)
+Sanskar. The 228-candidate AWS screen used three real and two generated seeds and took 7.5 minutes on 34 instances. f_cs_rgb scored 1924 weighted vs. 1491 for r11_1m. The score uses real ×1 and generated tiers 1–4 ×0.5, ×1, ×1.5 and ×2. GHA round one (6100–6109, top 10 plus r11_1m) gave +494.6 [+353, +635] weighted and +77.7 [+20, +142] real. Round two (8000–8009) gave +376.8 [+220, +573] weighted and −39.2 [−105, +30] real. Brackets are 95% paired confidence intervals. The weighted gains were reliable on both fresh panels. Screen runner-up aws_154173_0 lost 74.7 [−133, −11] and 122 [−198, −45] real points on the fresh panels, showing why we retest. [Selection details](../HANDOFF.md)
 
 ## Held-out real-map progression
 
 ![Mean proxy score by checkpoint with population standard deviations](../figures/progression.png)
 
-**r11_1m** · **≈470–490 proxy points per pass** on two fresh seed panels
+**Final model · f_cs_rgb** · AWS real recheck 490 vs. 474 for fallback r11_1m
 
 ### Speaker notes
 
-Sanskar. A pass covers 13 held-out real maps. Random scored −16.8 and v0 scored 58.4 per pass on the local seed panel. The two r11_1m bars are 492.5 and 468.1 on separate GHA panels. Bar whiskers show population SD. The seed sets differ across stages, so attribute the polish gain using the next slide. Before judging, replace the marked line with the validated decision and matching evidence. Historical bars can stay with their original labels. [Status](../../STATUS.md), [polish panel](../../results/gha/45855432544/), [recheck panel](../../results/gha/45858053768/)
+Sanskar. A pass covers 13 held-out real maps. Random scored −16.8 and v0 scored 58.4 per pass on the local seed panel. The two r11_1m bars are 492.5 and 468.1 on separate GHA panels. Bar whiskers show population SD. The seed sets differ across stages, so attribute the polish gain using the next slide. The chart shows historical checkpoints. On the AWS round-two recheck (9000+, nine real seeds and six per generated tier), f_cs_rgb scored 1647 weighted vs. 1274 for r11_1m, which ranked last of 11. Real scores were 490 vs. 474. [Status](../../STATUS.md), [polish panel](../../results/gha/45855432544/), [recheck panel](../../results/gha/45858053768/)
 
 ## What changed held-out performance?
 
 ![Paired score differences and 95% bootstrap intervals](../figures/paired_differences.png)
+
+**Earlier real-suite comparisons** · Final f_cs_rgb selection uses the weighted panels.
 
 ### Speaker notes
 
@@ -98,7 +102,7 @@ Prahlad explains the ablation, Sanskar explains the training decisions. Read eac
 **A fresh rollout begins at spawn.**
 
 - Watch how the agent moves through rooms, handles doors and reacts to combat.
-- The first-person view and overhead trail are for spectators.
+- The actor reads RGB. The overhead trail is for spectators.
 - Replay backup · a real-map exit, a key pickup without an unlock, and a combat death.
 
 ### Speaker notes
@@ -107,7 +111,7 @@ Prudhvi runs the prepared recorder command from [the team plan](../TEAM_PLAN.md)
 
 ## From key pickup to exit
 
-**r11_1m averaged 1.8–1.9 exits per 13-map pass. Both real panels had zero keys and unlocks.**
+**Fallback r11_1m averaged 1.8–1.9 exits and zero keys or unlocks per real pass.**
 
 - Train an RGB exit and key detector with auxiliary labels.
 - Learn episodic memory for returning to a matching lock.
@@ -115,7 +119,7 @@ Prudhvi runs the prepared recorder command from [the team plan](../TEAM_PLAN.md)
 
 ### Speaker notes
 
-Prahlad. These are historical r11_1m results. If a new model wins, label this as the baseline and use its own counts if available. Show the observed failure: acquiring a key can still end in timeout. Measure pickup, unlock after pickup and exit after unlock separately. The official maps and weights are hidden. [Real panels](../../results/gha/), [handoff](../HANDOFF.md)
+Prahlad. These counts are from the historical r11_1m fallback panels. Show the observed failure: acquiring a key can still end in timeout. Measure pickup, unlock after pickup and exit after unlock separately. The official maps and weights are hidden. [Real panels](../../results/gha/), [handoff](../HANDOFF.md)
 
 ## Thank you
 

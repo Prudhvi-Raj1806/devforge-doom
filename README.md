@@ -1,6 +1,6 @@
 # Yugaantar DevForge · Can It Play DOOM?
 
-Our agent is a recurrent neural policy trained to explore unfamiliar DOOM levels, survive combat, collect keys, open doors and reach exits. It learns from play on Freedoom2 and procedurally generated maps. During training, engine state supplies progress rewards, randomized starts and extra inputs for the value estimator. During evaluation, the exported actor reads the official observations and its own action history, then samples a button combination from learned logits. The current local selection is the single sensor-only r9 policy at temperature 0.8.
+Our agent is a recurrent neural policy trained to explore unfamiliar DOOM levels, survive combat, collect keys, open doors and reach exits. It learns from play on Freedoom2 and procedurally generated maps. During training, engine state supplies progress rewards, randomized starts and extra inputs for the value estimator. During evaluation, the exported actor reads the official observations and its own action history, then samples a button combination from learned logits. The final submission is `f_cs_rgb`, a single recurrent PPO policy with RGB input, sampled at temperature 0.8. The fallback is the sensor-only `r11_1m`.
 
 ## Architecture
 
@@ -9,7 +9,7 @@ Official observations                 Previous action
   64 rays -> circular 1-D conv ----+    one-hot ------+
   entities -> DeepSets max + mean -+                  |
   vitals -> scaled ----------------+-> concatenate <-+
-  RGB -> small CNN (optional) -----+       |
+  60×80 RGB -> small CNN ----------+       |
                                      linear + ReLU
                                            |
                                       GRU (256)
@@ -23,7 +23,7 @@ Official observations                 Previous action
                         9 buttons for 4 tics
 ```
 
-The GRU resets each episode. The action mask requires a release between successive USE presses or successive NEXT WEAPON presses. The optional RGB branch can warm-start from a sensor-only checkpoint by copying the existing fusion weights and zeroing the columns for new visual features.
+The GRU resets each episode. The action mask requires a release between successive USE presses or successive NEXT WEAPON presses. The RGB branch descends from r8_a (r4 → r7_rgb → r8_rgb). We warm-started from non-RGB PPO by widening the fusion input and zeroing the new columns. The winning continuation trained for about 10 hours on the doom2 GitHub Codespace with `--use-rgb`, mixed real and generated maps, learning rate 3e-4 and entropy 0.005→0.002. We harvested it at 05:20 IST after roughly 8M more steps. Pixels let the agent see exit switches and keycard colours.
 
 ## Training pipeline
 
@@ -55,7 +55,7 @@ Train a sensor-only policy from scratch and export it to a separate candidate di
   candidates/reproduce_ppo --temperature 0.8
 ```
 
-This fresh run reproduces the training pipeline. To reproduce the reported checkpoint evaluation, use the saved `checkpoints/r9_b.pt` in the `score.sh` command below. The reported policy came from successive PPO continuations.
+This fresh run reproduces the training pipeline. To reproduce the historical r9_b evaluation, use the saved `checkpoints/r9_b.pt` in the `score.sh` command below. The final selection used the separate fresh-seed comparisons below.
 
 ```sh
 .venv/bin/python training/benchmark.py --agent random --maps bench --seeds 3 \
@@ -78,9 +78,19 @@ W=3 sh training/score.sh readme_r9b checkpoints/r9_b.pt --temperature 0.8
 | --- | ---: | ---: | ---: |
 | Random | -16.8 | 0.0 | 57 |
 | v0 (NumPy RNN, 13 actions) | 58.4 | 0.0 | 72 |
-| Best selected: single r9, ~3.1M steps in the r9 run, T=0.8 | **451.0 ± 37** | **2.0** | **155** |
+| Historical r9_b, ~3.1M steps in the r9 run, T=0.8 | **451.0 ± 37** | **2.0** | **155** |
 
-The ± figure is the population standard deviation across real-suite seeds. The selected checkpoint also scored about **641 proxy points per seed** on the separate 20-map density-0.35 generated suite (two seeds). Official scoring weights are hidden. The latest selection is recorded in [STATUS.md](STATUS.md).
+The ± figure is the population standard deviation across real-suite seeds. Historical `r9_b` scored about 641 proxy points per seed on the separate 20-map density-0.35 generated suite (two seeds).
+
+**Final selection at 05:56 IST.** The local weighted score adds real ×1 and generated tiers 1–4 ×0.5, ×1, ×1.5 and ×2. Each round used fresh seeds. The 228-candidate AWS screen ran in 7.5 minutes on 34 instances over 3 real and 2 generated seeds. `f_cs_rgb` ranked first at 1924. `r11_1m` ranked 61st at 1491.
+
+| Confirmation | Weighted result vs. `r11_1m` | Real-suite result vs. `r11_1m` |
+| --- | ---: | ---: |
+| GitHub Actions round 1, seeds 6100–6109 | +494.6 [+353, +635] | +77.7 [+20, +142] |
+| GitHub Actions round 2, seeds 8000–8009 | +376.8 [+220, +573] | −39.2 [−105, +30] |
+| AWS round 2, seeds 9000+, 9 real and 6 per tier | 1647 vs. 1274 | 490 vs. 474 |
+
+Brackets give paired 95% confidence intervals. The generated tiers drove the reliable weighted gain. Real-suite performance was broadly comparable across panels, with no statistically significant decline. The `r11_1m` fallback recorded ≈470–490 points per 13-map real pass on its earlier panels. Official maps and scoring weights are hidden. [Selection details](docs/HANDOFF.md)
 
 ## Rule compliance
 

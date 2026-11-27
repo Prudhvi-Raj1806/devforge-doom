@@ -1,16 +1,12 @@
 # DOOM Agent: Team Handoff
 
-Yugaantar DevForge, Track 1, "Can It Play DOOM?". As of 00:00 IST, Fri 27 Nov 2026. Everything here was measured locally or on GitHub Actions. **Nothing has been pushed to the team repo yet.**
+Yugaantar DevForge, Track 1, “Can It Play DOOM?” · Selection decision at 05:56 IST, Fri 27 Nov 2026.
 
 ## 1. Status at a glance
 
-- **Current submission (local only):** `candidates/r11_1m`, copied into `submission/` in `~/Yugaantar/doom`. It is the PPO agent r9_b plus 1M "polish" steps (learning rate 1e-4, entropy 0.002→0.001), sampled at temperature 0.8. It passed `validate.py` and reached the exit on `two_rooms` with p50 1.3–1.6 ms and p99 3.5–10.8 ms per step.
-- **Scores:** **≈470–490 points per pass of the 13 held-out real maps.** Seeds 3000–3009 gave 492.5 ±61 and seeds 4000–4009 gave 468.1 ±79. For comparison, v0 scores 58.4 and random scores −16.8 per pass.
-- **Fallbacks:** first r9_b (`candidates/_prev_submission_r9b`), then v0 (`candidates/v0`).
-- **Push-ready copy:** `~/Yugaantar/submit_staging/`. It is a clean 3 MB git repo with the weights in Git LFS, and it passes the local validator. `PUSH_STEPS.md` has a fast-forward-only push to `Prudhvi-Raj1806/devforge-doom`. The Docker check (Codex L) is still running.
-- **Open decisions:**
-  - **Deadline.** Prudhvi's `TEAM.md` says **02:00 IST**; our brief says 09:00 IST. The organizers' docs only say "last commit on main at the deadline".
-  - **Safety push.** The team repo's `main` still holds the template's random stub. We recommend pushing r11_1m now, after Sanskar, Prudhvi and Prahlad agree.
+- **Final submission:** `f_cs_rgb`, single RGB PPO policy at temperature 0.8, pistol refire mask off. The RGB branch follows r8_a (r4 → r7_rgb → r8_rgb). We widened the non-RGB model’s fusion input and zeroed the new columns, then continued training with our PPO for about 10 hours on GitHub Codespace doom2. Settings were `--use-rgb`, 3e-4 learning rate, entropy 0.005→0.002 and mixed real and generated maps. The checkpoint was harvested at 05:20 IST.
+- **Fallback:** `r11_1m`, continued from `r9_b` for 1M lower-rate PPO steps at temperature 0.8. It recorded 492.5 ±61 and 468.1 ±79 on earlier 13-map real-suite panels. The fallback passed the local validator and exited `two_rooms` (local p50 1.3–1.6 ms, p99 3.5–10.8 ms).
+- **Takeaway:** About 8M additional steps took RGB from trailing r9 (214.9 vs. 301.8 at +1M) to the strongest weighted candidate. The largest gains were on the generated tiers. Real performance was broadly comparable across panels, with no statistically significant decline.
 
 ## 2. The task, in brief
 
@@ -27,10 +23,11 @@ Yugaantar DevForge, Track 1, "Can It Play DOOM?". As of 00:00 IST, Fri 27 Nov 20
 
 - **Ray encoder.** Circular Conv1d over the 64 rays. Inputs per ray: distance, 1 − distance, and a 6-way one-hot of the hit type.
 - **Entity encoder.** DeepSets, i.e. a shared MLP on each entity followed by masked max+mean pooling.
+- **RGB encoder.** A small CNN embeds the 60×80 downsampled screen, where exit switches and keycard colours are visible.
 - **Other inputs.** Normalised vitals, which include all six key flags, plus a one-hot of the previous action.
 - **Memory.** A 256-unit GRU, reset on every map.
-- **Policy head.** 20 discrete button combos, with a USE mask that blocks pressing USE twice in a row (USE fires on the button-down edge).
-- **Size and speed.** About 0.5M actor parameters, about 2 ms per step on one thread.
+- **Policy head.** 20 discrete button combos sampled at temperature 0.8. USE and NEXT WEAPON require a release. The optional pistol refire mask is off.
+- **Final Docker latency (ms per decision, p50/p99).** 6.6 ms p50 / 14.3 ms p99 in the official Docker sandbox (1 CPU pinned; init 17.2 s, first act 722 ms, peak RAM 1.1 GB; exit reached on two_rooms)
 - **Value head.** An asymmetric critic. During training only, it also sees privileged values: time left, health, keys, and sector and cell coverage. The actor never sees them.
 - **Training.** Our own PPO: GAE (γ 0.995, λ 0.95), clip 0.2, rollout 512, 32-step recurrent chunks, and collection overlapped with the learner update.
 - **Training maps:**
@@ -49,7 +46,7 @@ Yugaantar DevForge, Track 1, "Can It Play DOOM?". As of 00:00 IST, Fri 27 Nov 20
   - −0.05 per damage HP
   - death −20 before 50% of the time cap, −5 after
 - **Weighted selection score** (`select.sh`): real ×1 + generated t1 ×0.5, t2 ×1, t3 ×1.5, t4 ×2.
-- **Promotion rule.** A checkpoint is promoted only if its paired 95% confidence interval vs. the current best is above 0, on fresh seeds evaluated on GitHub Actions (`training/gha_eval.sh`, 10 seeds).
+- **Promotion rule.** The same configuration needed a positive lower bound on its paired weighted 95% confidence interval versus `r11_1m` on both fresh GitHub Actions panels.
 
 ## 5. Everything we tried
 
@@ -67,7 +64,7 @@ Yugaantar DevForge, Track 1, "Can It Play DOOM?". As of 00:00 IST, Fri 27 Nov 20
 | r4 | PPO continued | 198.4 | ✅ Then best |
 | r5 | Light BC 0.3 | −8.1 (collapsed) | ❌ |
 | r6 / r7 | Pure PPO vs RGB with a zero-widened warm start (max logit difference vs r4 = 0.0) | equal-step test: RGB 279 vs 186 | ✅ RGB looked good early… |
-| r8 / r9 | RGB vs pure PPO at +1M | **r9 301.8** vs r8 214.9 | …but the RGB edge did not hold |
+| r8 / r9 | RGB vs sensor-only PPO at +1M | r8 214.9 vs r9 301.8 | Sensor-only led this early test |
 | F | Temperature sweep (r9) | T 0.25: 251 · 0.5: 334 · **0.8: 342** · 1.0: 317 | ✅ T = 0.8 |
 | F | Logit ensembles | r9+r6+r8: 445 (old checkpoints) | Superseded |
 | r9_b | r9 at 3.1M | **451.0 ±37**, generated 641 | ✅ Became the submission |
@@ -75,15 +72,16 @@ Yugaantar DevForge, Track 1, "Can It Play DOOM?". As of 00:00 IST, Fri 27 Nov 20
 | ABL | Memory wiped every step | generated suite, 6 seeds: 608 vs 722; real (GHA): **−90 [−145, −39]** | ✅ Memory proven |
 | G | Prioritized Level Replay | 1093 vs 1241 weighted; −87 locally | ❌ |
 | SWA | Weight soup of 4 r9 snapshots | 1167 vs 1275 | ❌ |
-| r11 | **Polish**: r9_b + low learning rate + low entropy | **+73 [+14, +134]** vs r9_b (GHA 3000–3009) | ✅ **Submission** |
+| r11 | **Polish**: r9_b + low learning rate + low entropy | **+73 [+14, +134]** vs r9_b (GHA 3000–3009) | Previous submission, retained as fallback |
 | r11_b | Polish to 2M | −29 [−71, +21] | ≈ Not better |
 | I | Geodesic potential shaping + freedoom1 maps | r12 **−91 [−151, −30]**; cs_shape **−105 [−185, −13]** | ❌ Hurts |
-| cs_rgb | Codespace RGB | −10 [−59, +37] | ≈ |
+| Earlier cs_rgb | Codespace RGB checkpoint | −10 [−59, +37] vs r9_b on historical real panel | Inconclusive |
+| f_cs_rgb | Overnight doom2 RGB continuation | +494.6 and +376.8 weighted in the two fresh GHA rounds | Final submission |
 | cs_exitw | Exit ×40, death −10 | weighted 1018 (worst) | ❌ |
 
-**Known caveat.** The BC/DAgger results (r2, r5) are **confounded by a label bug**: teacher labels that the USE mask forbids produced a huge loss. It is fixed now, and the re-test (r14) is running.
+**Known caveat.** A USE-label masking bug confounded the early BC/DAgger runs. The corrected BC retest was among the arms that failed to beat polish on average at the 03:00 gate.
 
-## 6. Still running, decided at the 03:00 gate
+## 6. The 03:00 experiment gate
 
 The gate is `training/gate_0300.sh`: 10 fresh paired seeds (offset 7000) vs r11_1m. An arm continues only if its mean Δ is above 0 **and** its 95% CI lower bound is above −20.
 
@@ -95,6 +93,8 @@ The gate is `training/gate_0300.sh`: 10 fresh paired seeds (offset 7000) vs r11_
 | E | Curriculum on generated tiers 3–4 only | AWS `cur_t34_a/b` |
 | F | Training-only aux heads: subgoal direction, distance and has-key (byte-identical when off; export drops them) | AWS `aux_a/b` |
 | S | Training-only stuck and spin penalties (stuck −0.02, spin −0.005; byte-identical when off) | AWS `stk_a/b` |
+
+The BC retest, key bonus ×3, auxiliary heads, tier 3–4 curriculum and stuck/spin arms all failed to beat polish on average.
 
 ## 7. Compute used (all free except AWS credits)
 
@@ -127,16 +127,19 @@ The gate is `training/gate_0300.sh`: 10 fresh paired seeds (offset 7000) vs r11_
 - Snapshot spam filled the disk. Fix: save every 250k steps.
 - The exported agent silently swallowed exceptions. Fix: it now logs the first traceback.
 
-## 9. Morning runbook (09:00 deadline case)
+## 9. Final selection on fresh seeds
 
-1. **05:05:** `harvest_0505.sh` pulls from AWS automatically. Kaggle kernels finish at 05:15. The friend sends his files around 05:00.
-2. **05:20:** `sh training/morning.sh` collects everything (including the r11 and r13 snapshots every 250k steps), exports them, and runs a 10-seed GitHub Actions evaluation on seeds 5000+ vs r11_1m.
-3. **05:50:** `sh training/morning_round2.sh <1st> <2nd> <3rd>` runs seeds 6000+, temperatures 0.6 and 1.0, and a top-3 ensemble.
-4. **06:30:** adopt a new candidate only if its CI lower bound is above 0 in **both** rounds; otherwise keep r11_1m. Then swap it into `submit_staging` (see `PUSH_STEPS.md`) and run the validator and Docker check.
-5. **07:00:** refresh the numbers in `docs/BRIEF.md` (`docs/build_brief.py`), the figures and `QA_PREP.md`.
-6. **07:30:** push on the team's go. **08:00:** freeze. **08:30:** hard stop.
+The AWS screen evaluated 228 candidates: every run’s latest, snapshots at 250k-step intervals, 66 from a teammate and 7 from Kaggle. It used three real and two generated seeds and finished in 7.5 minutes on 34 AWS instances. `f_cs_rgb` ranked first at 1924 weighted, and `r11_1m` ranked 61st at 1491.
 
-**If the deadline is 02:00:** push r11_1m from `submit_staging` now, and make only validator-safe fixes before 01:45.
+| Round | Fresh seeds | Weighted result vs. `r11_1m` | Real result vs. `r11_1m` |
+| --- | --- | ---: | ---: |
+| 1 · GitHub Actions, top 10 plus fallback | 6100–6109 | +494.6 [+353, +635] | +77.7 [+20, +142] |
+| 2 · GitHub Actions | 8000–8009 | +376.8 [+220, +573] | −39.2 [−105, +30] |
+| 2 · AWS, 9 real and 6 per generated tier | 9000+ | 1647 vs. 1274 | 490 vs. 474 |
+
+Brackets give paired 95% confidence intervals. `r11_1m` placed last of 11 in the AWS recheck. The five-seed screen’s runner-up, `aws_154173_0`, lost 74.7 [−133, −11] and 122 [−198, −45] real points versus the fallback on the fresh panels. The drop from second in the screen to a clear loss on fresh seeds illustrates the winner’s curse.
+
+Round two also evaluated the pistol mask (+361 weighted versus the fallback, with less evidence), temperatures 0.6 and 1.0, the top-three logit ensemble (−82 real), and model soups of the top 3, 5 and 8 checkpoints. Soup3 gained 163 weighted points over the fallback. Soup3 still trailed the single RGB checkpoint. We selected the single model at 0.8 with the pistol mask off at 05:56 IST.
 
 ## 10. Judge material
 
@@ -146,14 +149,14 @@ The gate is `training/gate_0300.sh`: 10 fresh paired seeds (offset 7000) vs r11_
 - `docs/figures/` (score progression, paired-difference forest plot, experiment timeline)
 - `replays/demo/demo_reel.mp4` (49 s: a real-map exit, a tier-3 key attempt, a combat death)
 
-**Quoting numbers:** say "≈470–490 per pass". v0 58.4 and random −16.8 are per-pass values. STATUS's −50.4 is the 3-seed **total** for random, the same data.
+**Quoting numbers.** Lead with the winner’s weighted gains of +494.6 and +376.8 on fresh paired panels. For a matched real-only comparison, quote AWS 490 vs. 474. The ≈470–490 historical range describes the fallback.
 
 ## 11. Honest limitations
 
-- Keys, locks and exits on real maps are weak: about 2 exits per 13 maps and almost no keys.
-- It dies on about 8 of the 13 maps per pass.
-- It sometimes bumps into walls or turns in place. That is what the stuck/spin A/B targets.
-- The proxy scorer weights are guesses, so our ranking between checkpoints is trustworthy but our absolute rank against other teams is unknown.
+- Historical fallback results averaged about two exits per 13 real maps and almost no keys.
+- The fallback died on about 8 of the 13 maps per pass.
+- Wall bumps and turning in place appeared in earlier rollouts. The stuck/spin trial failed to beat polish on average.
+- The organizers keep the official scorer weights and maps hidden. The selection scores use our local proxy.
 - Next steps, after the hackathon:
   - an RGB exit/key detector trained with auxiliary labels
   - key–door episodic memory
